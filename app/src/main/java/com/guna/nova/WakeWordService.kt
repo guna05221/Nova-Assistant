@@ -246,22 +246,10 @@ class WakeWordService : Service() {
                     for (i in 0 until count) utterance.add(frame[i] / 32768f)
                 }
 
-                val now = SystemClock.elapsedRealtime()
-                if (speaking && speechMs >= 700L && now - lastPartialAt >= partialIntervalMs) {
-                    lastPartialAt = now
-                    val snapshot = utterance.toFloatArray()
-                    try {
-                        val partial = kotlinx.coroutines.runBlocking {
-                            ParakeetAsrManager.transcribe(snapshot)
-                        }
-                        if (partial.isNotBlank()) {
-                            updateTranscript(partial)
-                            publish(this, "Recognizing", "Hearing: $partial")
-                        }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Interim transcription failed", e)
-                    }
-                }
+                // Parakeet is an offline 0.6B model, not a streaming recognizer.
+                // Re-decoding the growing utterance every few seconds starves the
+                // audio/UI pipeline on mid-range phones and can trigger Android ANRs.
+                // Decode once, after VAD detects the end of the utterance.
 
                 if (speaking && ((silenceMs >= endSilenceMs && speechMs >= 300L) || speechMs >= maxUtteranceMs)) {
                     val samples = utterance.toFloatArray()
