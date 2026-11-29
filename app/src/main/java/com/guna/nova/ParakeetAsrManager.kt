@@ -68,6 +68,7 @@ object ParakeetAsrManager {
             try {
                 mutableState.value = State("Downloading $MODEL_NAME…", 0f, true, false)
                 val dir = withContext(Dispatchers.IO) { downloadAndExtract(context.applicationContext) }
+                mutableState.value = State("Loading Parakeet model into memory…", 0.99f, true, false)
                 load(dir)
                 mutableState.value = State("$MODEL_NAME ready — offline English recognition", 1f, false, true)
             } catch (t: Throwable) {
@@ -167,14 +168,20 @@ object ParakeetAsrManager {
             connection.disconnect()
         }
         if (!archive.isFile || archive.length() < 100_000_000L) error("Model archive is incomplete")
+        mutableState.value = mutableState.value.copy(status = "Download complete. Extracting model files…", progress = 0.99f)
 
         val staging = File(root, "$MODEL_DIR_NAME.extracting")
         staging.deleteRecursively()
         if (!staging.mkdirs()) error("Cannot create model extraction directory")
         try {
             TarArchiveInputStream(BZip2CompressorInputStream(BufferedInputStream(FileInputStream(archive)))).use { tar ->
+                var extractedEntries = 0
                 while (true) {
                     val entry = tar.nextTarEntry ?: break
+                    extractedEntries++
+                    if (extractedEntries == 1 || extractedEntries % 4 == 0) {
+                        mutableState.value = mutableState.value.copy(status = "Extracting model files… ($extractedEntries)", progress = 0.99f)
+                    }
                     // Tar archives may legitimately contain "." and "./folder" entries.
                     // Normalize those prefixes, but reject absolute paths and traversal.
                     val rawName = entry.name
@@ -212,6 +219,8 @@ object ParakeetAsrManager {
         } finally {
             staging.deleteRecursively()
             archive.delete()
+            File(root, "$ARCHIVE_NAME.part").delete()
+            File(root, "$MODEL_DIR_NAME.ready").deleteRecursively()
         }
         target
     }
