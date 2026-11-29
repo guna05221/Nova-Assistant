@@ -335,7 +335,6 @@ class WakeWordService : Service() {
         try { recorder?.stop() } catch (_: Exception) {}
         recorder?.release(); recorder = null
         identity?.close(); identity = null
-        ParakeetAsrManager.release()
         getSharedPreferences("nova_diagnostics", MODE_PRIVATE).edit()
             .putBoolean("running", false).putString("status", "Listening stopped.").apply()
         stopForeground(STOP_FOREGROUND_REMOVE)
