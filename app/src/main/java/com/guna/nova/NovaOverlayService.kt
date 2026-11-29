@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -15,6 +16,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
@@ -97,6 +99,8 @@ class NovaOverlayService : Service() {
     private var approval: ApprovalCard? = null
     private var statusText = "Ready"
     private var expiryView: TextView? = null
+    private var keyboardListener: ViewTreeObserver.OnGlobalLayoutListener? = null
+    private var keyboardVisible = false
     private val waveFrames = arrayOf("◖", "◖)", "◖))", "◖)))", "◖))", "◖)")
     private var waveIndex = 0
 
@@ -302,6 +306,7 @@ class NovaOverlayService : Service() {
         try {
             windowManager.addView(card, layout)
             panel = card
+            if (approval == null) attachKeyboardBehavior(card, layout)
             handler.removeCallbacks(waveAnimator)
             if (approval != null) handler.post(expiryTicker)
         } catch (_: Exception) {
@@ -310,10 +315,43 @@ class NovaOverlayService : Service() {
         }
     }
 
+    private fun attachKeyboardBehavior(view: View, params: WindowManager.LayoutParams) {
+        val listener = ViewTreeObserver.OnGlobalLayoutListener {
+            if (approval != null || panel !== view) return@OnGlobalLayoutListener
+            val visible = Rect()
+            view.getWindowVisibleDisplayFrame(visible)
+            val screenHeight = resources.displayMetrics.heightPixels
+            val keyboardHeight = (screenHeight - visible.bottom).coerceAtLeast(0)
+            val nowVisible = keyboardHeight > dp(180)
+            if (nowVisible == keyboardVisible) return@OnGlobalLayoutListener
+            keyboardVisible = nowVisible
+            if (nowVisible) {
+                // Move above the keyboard, fade out and allow all touches to pass through.
+                params.y = keyboardHeight + dp(12)
+                params.alpha = 0.16f
+                params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            } else {
+                params.y = dp(140)
+                params.alpha = 1f
+                params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            }
+            try { windowManager.updateViewLayout(view, params) } catch (_: Exception) { }
+        }
+        keyboardListener = listener
+        view.viewTreeObserver.addOnGlobalLayoutListener(listener)
+    }
+
     private fun removePanel() {
         handler.removeCallbacks(waveAnimator)
-        panel?.let { try { windowManager.removeView(it) } catch (_: Exception) { } }
+        val oldPanel = panel
+        val listener = keyboardListener
+        if (oldPanel != null && listener != null) {
+            try { oldPanel.viewTreeObserver.removeOnGlobalLayoutListener(listener) } catch (_: Exception) { }
+        }
+        oldPanel?.let { try { windowManager.removeView(it) } catch (_: Exception) { } }
         panel = null
+        keyboardListener = null
+        keyboardVisible = false
         expiryView = null
     }
 
