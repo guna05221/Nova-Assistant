@@ -57,7 +57,7 @@ object NovaSpeech {
 
                         val queued = pending
                         pending = null
-                        if (ready && !queued.isNullOrBlank()) speakReady(tts, queued)
+                        if (ready && !queued.isNullOrBlank()) speakReady(context.applicationContext, tts, queued)
                         else {
                             activeUtteranceId = null
                             WakeWordService.resumeAfterSpeech()
@@ -77,25 +77,12 @@ object NovaSpeech {
             pending = text
             return
         }
-        speakReady(current, text)
-    }
-
-    private fun selectVoice(tts: TextToSpeech, text: String): Boolean {
-        val preferred = if (Regex("[\\u0B80-\\u0BFF]").containsMatchIn(text)) {
-            Locale("ta", "IN")
-        } else {
-            Locale("en", "IN")
-        }
-        fun available(status: Int) = status != TextToSpeech.LANG_MISSING_DATA &&
-            status != TextToSpeech.LANG_NOT_SUPPORTED
-        if (available(tts.setLanguage(preferred))) return true
-        if (available(tts.setLanguage(Locale.getDefault()))) return true
-        return available(tts.setLanguage(Locale.US))
+        speakReady(context.applicationContext, current, text)
     }
 
     @Synchronized
-    private fun speakReady(tts: TextToSpeech, text: String) {
-        if (!selectVoice(tts, text)) {
+    private fun speakReady(context: Context, tts: TextToSpeech, text: String) {
+        if (!VoicePackManager.applySelectedVoice(context, tts, text)) {
             activeUtteranceId = null
             WakeWordService.resumeAfterSpeech()
             return
