@@ -3,7 +3,10 @@ package com.guna.nova
 import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -19,12 +22,32 @@ object NovaSpeech {
     @Volatile private var pending: String? = null
     @Volatile private var activeUtteranceId: String? = null
     private val utteranceSequence = AtomicLong(0L)
+    private val localVoiceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Synchronized
     fun speak(context: Context, message: String) {
         val text = message.trim()
         if (text.isBlank()) return
 
+        if (KokoroVoicePackManager.state.value.ready) {
+            WakeWordService.pauseForSpeech()
+            localVoiceScope.launch {
+                val played = try { KokoroVoicePackManager.speak(text) } catch (_: Exception) { false }
+                if (played) {
+                    WakeWordService.resumeAfterSpeech()
+                } else {
+                    WakeWordService.resumeAfterSpeech()
+                    speakWithSystemVoice(context, text)
+                }
+            }
+            return
+        }
+
+        speakWithSystemVoice(context, text)
+    }
+
+    @Synchronized
+    private fun speakWithSystemVoice(context: Context, text: String) {
         WakeWordService.pauseForSpeech()
         val current = engine
         if (current == null) {
