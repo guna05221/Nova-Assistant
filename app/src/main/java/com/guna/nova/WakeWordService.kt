@@ -14,6 +14,11 @@ class WakeWordService : Service() {
     companion object {
         const val ACTION_ENROLL = "com.guna.nova.ENROLL_VOICE"
         const val ACTION_STOP = "com.guna.nova.STOP_LISTENING"
+        fun publish(context: android.content.Context, phase: String, detail: String) {
+            context.getSharedPreferences("nova_diagnostics", android.content.Context.MODE_PRIVATE)
+                .edit().putString("activityPhase", phase).putString("activityDetail", detail).apply()
+            runningService?.refreshActivity()
+        }
         private const val RATE = 16000
         private const val TAG = "NovaVoice"
         @Volatile private var lastHandledPhrase: String = ""
@@ -31,17 +36,35 @@ class WakeWordService : Service() {
     private var identity: VoiceIdentity? = null
     private val channel = "nova_listener"
     private val notificationId = 41
+    private fun refreshActivity() {
+        val prefs = getSharedPreferences("nova_diagnostics", MODE_PRIVATE)
+        val phase = prefs.getString("activityPhase", "Starting") ?: "Starting"
+        val detail = prefs.getString("activityDetail", "Preparing voice recognition") ?: ""
+        getSystemService(NotificationManager::class.java).notify(notificationId, notification("$phase · $detail"))
+    }
 
     private fun report(message: String, running: Boolean = true) {
         Log.i(TAG, message)
         getSharedPreferences("nova_diagnostics", MODE_PRIVATE).edit()
             .putString("status", message).putBoolean("running", running).apply()
-        getSystemService(NotificationManager::class.java).notify(notificationId, notification(message))
+        val phase = when {
+            message.startsWith("Heard:") -> "Recognized"
+            message.contains("failed", true) || message.contains("couldn’t", true) || message.contains("unavailable", true) -> "Error"
+            message.startsWith("Listening with") -> "Listening"
+            else -> "Activity"
+        }
+        publish(this, phase, message)
     }
     private fun notification(message: String) = NotificationCompat.Builder(this, channel)
-        .setContentTitle("Nova voice assistant").setContentText(message)
-        .setSmallIcon(android.R.drawable.ic_btn_speak_now).setOngoing(true)
-        .setOnlyAlertOnce(true).build()
+        .setContentTitle("Nova · " + message.substringBefore(" · "))
+        .setContentText(message.substringAfter(" · ", message))
+        .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+        .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+        .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
+        .setContentIntent(android.app.PendingIntent.getActivity(this, 0,
+            Intent(this, MainActivity::class.java),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE))
+        .build()
 
     override fun onCreate() {
         super.onCreate()
@@ -233,7 +256,8 @@ class WakeWordService : Service() {
                         }
                         if (partial.isNotBlank()) {
                             updateTranscript(partial)
-                                    }
+                            publish(this, "Recognizing", "Hearing: $partial")
+                        }
                     } catch (e: Exception) {
                         Log.w(TAG, "Interim transcription failed", e)
                     }
@@ -250,6 +274,7 @@ class WakeWordService : Service() {
                             val command = understood.transcript
                             updateTranscript(phrase, final = true)
                             report("Heard: $phrase")
+                            publish(this, "Thinking", "Understood: $phrase")
                             val nowElapsed = SystemClock.elapsedRealtime()
                             val normalized = command.lowercase(java.util.Locale.ROOT)
                                 .replace(Regex("\\s+"), " ").trim()
