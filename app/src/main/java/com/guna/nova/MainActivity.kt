@@ -231,10 +231,18 @@ private fun VoiceTestingPage(
                 OutlinedButton(onClick = onVoiceSetup, enabled = !running, modifier = Modifier.fillMaxWidth()) {
                     Text("Set up my voice")
                 }
-                Button(onClick = onToggleListening, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Button(
+                    onClick = onToggleListening,
+                    enabled = running || asrReady,
+                    modifier = Modifier.fillMaxWidth().height(52.dp)
+                ) {
                     Icon(if (running) Icons.Default.GraphicEq else Icons.Default.Mic, null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (running) "Stop listening" else "Start listening")
+                    Text(when {
+                        running -> "Stop listening"
+                        asrReady -> "Start listening"
+                        else -> "Download voice model first"
+                    })
                 }
             }
         }
