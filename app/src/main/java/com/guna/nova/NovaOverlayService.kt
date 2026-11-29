@@ -33,6 +33,7 @@ class NovaOverlayService : Service() {
         const val ACTION_APPROVAL_REQUEST = "com.guna.nova.overlay.APPROVAL_REQUEST"
         const val ACTION_APPROVAL_CLEAR = "com.guna.nova.overlay.APPROVAL_CLEAR"
         const val ACTION_STATUS = "com.guna.nova.overlay.STATUS"
+        const val ACTION_VOICE_STATE = "com.guna.nova.overlay.VOICE_STATE"
 
         private const val EXTRA_ID = "approval_id"
         private const val EXTRA_PACKAGE = "target_package"
@@ -40,6 +41,8 @@ class NovaOverlayService : Service() {
         private const val EXTRA_MESSAGE = "message"
         private const val EXTRA_EXPIRES = "expires_at"
         private const val EXTRA_STATUS = "status"
+        private const val EXTRA_VOICE_STATE = "voice_state"
+        private const val EXTRA_LEVEL = "voice_level"
 
         fun show(context: Context) = start(context, ACTION_SHOW)
 
@@ -78,6 +81,15 @@ class NovaOverlayService : Service() {
             try { context.startService(intent) } catch (_: Exception) { }
         }
 
+        fun voiceState(context: Context, state: String, level: Float = 0f) {
+            val intent = Intent(context, NovaOverlayService::class.java).apply {
+                action = ACTION_VOICE_STATE
+                putExtra(EXTRA_VOICE_STATE, state)
+                putExtra(EXTRA_LEVEL, level.coerceIn(0f, 1f))
+            }
+            try { context.startService(intent) } catch (_: Exception) { }
+        }
+
         private fun start(context: Context, action: String) {
             try { context.startService(Intent(context, NovaOverlayService::class.java).setAction(action)) }
             catch (_: Exception) { }
@@ -98,6 +110,8 @@ class NovaOverlayService : Service() {
     private var expanded = false
     private var approval: ApprovalCard? = null
     private var statusText = "Ready"
+    private var voiceState = "IDLE"
+    private var voiceLevel = 0f
     private var expiryView: TextView? = null
     private var keyboardListener: ViewTreeObserver.OnGlobalLayoutListener? = null
     private var keyboardVisible = false
@@ -169,6 +183,11 @@ class NovaOverlayService : Service() {
                 statusText = intent.getStringExtra(EXTRA_STATUS).orEmpty().take(40)
                 if (approval == null && panel != null) render()
             }
+            ACTION_VOICE_STATE -> {
+                voiceState = intent.getStringExtra(EXTRA_VOICE_STATE).orEmpty().ifBlank { "IDLE" }
+                voiceLevel = intent.getFloatExtra(EXTRA_LEVEL, 0f).coerceIn(0f, 1f)
+                if (approval == null && panel != null) updateVoicePill()
+            }
         }
         return START_NOT_STICKY
     }
@@ -203,20 +222,18 @@ class NovaOverlayService : Service() {
         }
 
         if (!expanded && approval == null) {
-            val bubble = TextView(this).apply {
-                text = "N"
-                textSize = 19f
+            val pill = TextView(this).apply {
+                tag = "nova_wave"
+                textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.rgb(91, 77, 180))
-                    setStroke(dp(1), Color.rgb(169, 155, 255))
-                }
+                background = rounded(Color.argb(224, 28, 39, 62), Color.argb(120, 169, 155, 255))
+                setPadding(dp(18), dp(12), dp(18), dp(12))
                 setOnClickListener { expanded = true; render() }
             }
-            card.addView(bubble, LinearLayout.LayoutParams(dp(54), dp(54)))
+            card.addView(pill, LinearLayout.LayoutParams(dp(224), dp(52)))
+            updatePillText(pill)
         } else {
             val header = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -279,7 +296,7 @@ class NovaOverlayService : Service() {
                 actions.addView(allow)
                 card.addView(actions)
             } else {
-                card.addView(text(statusText, 12f, Color.rgb(101, 229, 213)))
+                card.addView(text(voiceLabel(), 14f, Color.rgb(101, 229, 213), true))
                 card.addView(text("Tap the speaker button to return to the compact floating control.", 11f, Color.LTGRAY))
             }
         }
@@ -288,8 +305,8 @@ class NovaOverlayService : Service() {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
         val compact = !expanded && approval == null
-        val width = if (compact) dp(58) else dp(300)
-        val height = if (compact) dp(58) else WindowManager.LayoutParams.WRAP_CONTENT
+        val width = if (compact) dp(228) else dp(300)
+        val height = if (compact) dp(56) else WindowManager.LayoutParams.WRAP_CONTENT
         val layout = WindowManager.LayoutParams(
             width,
             height,
@@ -301,7 +318,7 @@ class NovaOverlayService : Service() {
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.END
             x = dp(14)
-            y = dp(140)
+            y = dp(180)
         }
         try {
             windowManager.addView(card, layout)
@@ -313,6 +330,36 @@ class NovaOverlayService : Service() {
             panel = null
             approval?.let { NovaCommand.onApprovalSurfaceUnavailable(this, it.id) }
         }
+    }
+
+    private fun voiceLabel(): String = when (voiceState) {
+        "LISTENING" -> "Listening"
+        "THINKING" -> "Nova is thinking"
+        "SPEAKING" -> "Nova is responding"
+        else -> "NOVA · Ready"
+    }
+
+    private fun updatePillText(view: TextView) {
+        val pattern = intArrayOf(1, 3, 5, 7, 5, 3, 1, 4, 6, 2, 5)
+        val bars = pattern.joinToString(" ") { h ->
+            val height = if (voiceLevel < 0.015f) 1 else ((h * voiceLevel * 2f).toInt() + 1).coerceIn(1, 3)
+            "▏".repeat(height)
+        }
+        view.text = when (voiceState) {
+            "LISTENING", "SPEAKING" -> bars
+            "THINKING" -> "◌   Nova is thinking"
+            else -> "◖)))   NOVA"
+        }
+        view.setTextColor(when (voiceState) {
+            "LISTENING" -> Color.rgb(101, 229, 213)
+            "THINKING" -> Color.rgb(190, 164, 255)
+            "SPEAKING" -> Color.rgb(255, 211, 105)
+            else -> Color.WHITE
+        })
+    }
+
+    private fun updateVoicePill() {
+        panel?.findViewWithTag<TextView>("nova_wave")?.let { updatePillText(it) }
     }
 
     private fun attachKeyboardBehavior(view: View, params: WindowManager.LayoutParams) {
