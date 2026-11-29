@@ -58,6 +58,7 @@ object NovaSpeech {
                     val tts = engine ?: return@synchronized
                     if (status == TextToSpeech.SUCCESS) {
                         ready = true
+                        WakeWordService.publish(context.applicationContext, "Responding", "Voice engine ready")
                         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                             override fun onStart(utteranceId: String?) = Unit
 
@@ -88,6 +89,7 @@ object NovaSpeech {
                         }
                     } else {
                         ready = false
+                        WakeWordService.publish(context.applicationContext, "Error", "Android text-to-speech initialization failed")
                         pending = null
                         activeUtteranceId = null
                         WakeWordService.resumeAfterSpeech()
@@ -106,15 +108,12 @@ object NovaSpeech {
 
     @Synchronized
     private fun speakReady(context: Context, tts: TextToSpeech, text: String) {
-        if (!VoicePackManager.applySelectedVoice(context, tts, text)) {
-            activeUtteranceId = null
-            WakeWordService.resumeAfterSpeech()
-            return
-        }
+        VoicePackManager.applySelectedVoice(context, tts, text)
         val id = "nova-response-${utteranceSequence.incrementAndGet()}"
         activeUtteranceId = id
         val result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
         if (result == TextToSpeech.ERROR) {
+            WakeWordService.publish(context, "Error", "Android could not start speech output")
             activeUtteranceId = null
             WakeWordService.resumeAfterSpeech()
         }
