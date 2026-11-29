@@ -38,3 +38,5 @@ jobs:
 
       - name: Compile and run unit tests
         run: gradle --no-daemon testDebugUnitTest
+
+# Validation-only workflow; APK packaging is handled by apk.yml.
