@@ -186,16 +186,22 @@ object ParakeetAsrManager {
                     // Normalize those prefixes, but reject absolute paths and traversal.
                     val rawName = entry.name
                     if (rawName.startsWith("/") || Regex("^[A-Za-z]:").containsMatchIn(rawName)) {
-                        error("Unsafe model archive entry")
+                        error("Unsafe model archive entry: absolute path")
+                    }
+                    if (entry.isSymbolicLink || entry.isLink) {
+                        error("Unsafe model archive entry: links are not allowed")
                     }
                     val segments = rawName.split('/').filter { it.isNotEmpty() && it != "." }
-                    if (segments.any { it == ".." }) error("Unsafe model archive entry")
+                    if (segments.any { it == ".." }) error("Unsafe model archive entry: traversal")
                     if (segments.isEmpty()) continue
-                    val relativeName = segments.joinToString(File.separator)
-                    val output = File(staging, relativeName)
-                    val stagingPath = staging.canonicalFile.toPath()
-                    val outputPath = output.canonicalFile.toPath()
-                    if (!outputPath.startsWith(stagingPath)) error("Unsafe model archive path")
+                    val relativePath = java.nio.file.Paths.get(segments.joinToString(File.separator)).normalize()
+                    if (relativePath.isAbsolute || relativePath.startsWith("..")) {
+                        error("Unsafe model archive path: $rawName")
+                    }
+                    val stagingPath = staging.canonicalFile.toPath().normalize()
+                    val output = stagingPath.resolve(relativePath).normalize().toFile()
+                    val outputPath = output.canonicalFile.toPath().normalize()
+                    if (!outputPath.startsWith(stagingPath)) error("Unsafe model archive path: $rawName")
                     if (entry.isDirectory) {
                         if (!output.exists() && !output.mkdirs()) error("Cannot create model folder")
                     } else {
