@@ -117,7 +117,9 @@ object NovaCommand {
             return
         }
         val cloudHistory = cloudHistory(conversation.cloudTurns)
-        val localAvailable = LocalAiManager.isDownloaded(context)
+        // Keep the large Qwen model opt-in while Parakeet is the always-on voice engine.
+        // A file on disk must not trigger another multi-GB native model during listening.
+        val localAvailable = LocalAiManager.state.value.ready
         val cloudAvailable = AiRoutingPolicy.cloudPermitted(
             consentEnabled = AIProviderManager.isCloudEnabled(context),
             providerConfigured = AIProviderManager.hasGemini(context) || AIProviderManager.hasGroq(context)
