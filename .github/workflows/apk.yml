@@ -5,6 +5,7 @@ on:
     branches:
       - phase1/brain-foundation
       - feature/parakeet-unified-asr
+      - feature/voice-ui-and-packs
   workflow_dispatch:
 
 permissions:
