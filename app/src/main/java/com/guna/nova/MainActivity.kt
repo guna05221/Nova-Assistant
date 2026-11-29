@@ -67,10 +67,8 @@ class MainActivity : ComponentActivity() {
             val asrState by ParakeetAsrManager.state.collectAsState()
 
             LaunchedEffect(Unit) {
-                LocalAiManager.loadIfPresent(this@MainActivity)
                 ParakeetAsrManager.loadIfInstalled(this@MainActivity)
                 VoicePackManager.refresh(this@MainActivity)
-                KokoroVoicePackManager.loadIfInstalled(this@MainActivity)
                 while (true) {
                     val prefs = getSharedPreferences("nova_diagnostics", MODE_PRIVATE)
                     status = prefs.getString("status", "Ready when you are") ?: "Ready when you are"
