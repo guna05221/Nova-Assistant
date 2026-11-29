@@ -193,24 +193,26 @@ class NovaOverlayService : Service() {
         removePanel()
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(if (!expanded && approval == null) dp(2) else dp(14), if (!expanded && approval == null) dp(2) else dp(12), if (!expanded && approval == null) dp(2) else dp(14), if (!expanded && approval == null) dp(2) else dp(12))
             background = rounded(Color.rgb(20, 26, 43), Color.rgb(105, 96, 170))
             elevation = dp(14).toFloat()
         }
 
         if (!expanded && approval == null) {
             val bubble = TextView(this).apply {
-                tag = "nova_wave"
-                text = waveFrames[waveIndex] + "  NOVA"
-                textSize = 15f
+                text = "N"
+                textSize = 19f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
-                setPadding(dp(17), dp(12), dp(17), dp(12))
-                background = rounded(Color.rgb(91, 77, 180), Color.rgb(169, 155, 255))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.rgb(91, 77, 180))
+                    setStroke(dp(1), Color.rgb(169, 155, 255))
+                }
                 setOnClickListener { expanded = true; render() }
             }
-            card.addView(bubble)
+            card.addView(bubble, LinearLayout.LayoutParams(dp(54), dp(54)))
         } else {
             val header = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -281,10 +283,12 @@ class NovaOverlayService : Service() {
         val type = if (Build.VERSION.SDK_INT >= 26)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
-        val width = if (expanded || approval != null) dp(300) else WindowManager.LayoutParams.WRAP_CONTENT
+        val compact = !expanded && approval == null
+        val width = if (compact) dp(58) else dp(300)
+        val height = if (compact) dp(58) else WindowManager.LayoutParams.WRAP_CONTENT
         val layout = WindowManager.LayoutParams(
             width,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            height,
             type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -293,15 +297,12 @@ class NovaOverlayService : Service() {
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.END
             x = dp(14)
-            y = dp(110)
+            y = dp(140)
         }
         try {
             windowManager.addView(card, layout)
             panel = card
-            if (approval == null && expanded.not()) {
-                handler.removeCallbacks(waveAnimator)
-                handler.postDelayed(waveAnimator, 320L)
-            } else handler.removeCallbacks(waveAnimator)
+            handler.removeCallbacks(waveAnimator)
             if (approval != null) handler.post(expiryTicker)
         } catch (_: Exception) {
             panel = null
