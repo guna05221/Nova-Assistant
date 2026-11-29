@@ -38,7 +38,7 @@ private val NovaMint = Color(0xFF65E5D5)
 private val NovaMuted = Color(0xFFAAB4CC)
 
 private enum class NovaTab(val title: String) {
-    VOICE("Voice"), AI("AI Brain"), SETTINGS("Settings")
+    VOICE("Voice"), AI("AI Brain"), VOICES("Voice packs"), SETTINGS("Settings")
 }
 
 class MainActivity : ComponentActivity() {
@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 LocalAiManager.loadIfPresent(this@MainActivity)
                 ParakeetAsrManager.loadIfInstalled(this@MainActivity)
+                VoicePackManager.refresh(this@MainActivity)
                 while (true) {
                     val prefs = getSharedPreferences("nova_diagnostics", MODE_PRIVATE)
                     status = prefs.getString("status", "Ready when you are") ?: "Ready when you are"
@@ -132,6 +133,11 @@ class MainActivity : ComponentActivity() {
                                     onDownloadAsr = { ParakeetAsrManager.download(this@MainActivity) }
                                 )
                                 NovaTab.AI -> AiTestingPage(localAi = localAi)
+                                NovaTab.VOICES -> VoicePacksPage(
+                                    state = VoicePackManager.state.collectAsState().value,
+                                    onSelect = { VoicePackManager.select(this@MainActivity, it) },
+                                    onInstallMore = { VoicePackManager.openSystemVoiceInstaller(this@MainActivity) }
+                                )
                                 NovaTab.SETTINGS -> SettingsTestingPage(
                                     onAccessibility = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                                     onOverlay = {
@@ -158,6 +164,7 @@ class MainActivity : ComponentActivity() {
                                         Icon(when (tab) {
                                             NovaTab.VOICE -> Icons.Default.Mic
                                             NovaTab.AI -> Icons.Default.Psychology
+                                            NovaTab.VOICES -> Icons.Default.GraphicEq
                                             NovaTab.SETTINGS -> Icons.Default.Settings
                                         }, contentDescription = tab.title)
                                     },
@@ -310,6 +317,42 @@ private fun AiTestingPage(localAi: LocalAiManager.UiState) {
     }
 }
 
+@Composable
+private fun VoicePacksPage(
+    state: VoicePackManager.UiState,
+    onSelect: (String) -> Unit,
+    onInstallMore: () -> Unit
+) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("VOICE PACKS", color = NovaMint, fontWeight = FontWeight.Bold)
+        Text("Choose how Nova speaks. Available voices come from your Android text-to-speech provider.", color = NovaMuted, style = MaterialTheme.typography.bodyMedium)
+        Text(state.status, color = NovaMint, style = MaterialTheme.typography.bodySmall)
+        state.voices.forEach { voice ->
+            val selected = voice.id == state.selectedId
+            Card(
+                onClick = { onSelect(voice.id) },
+                colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFF263653) else NovaPanel),
+                border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, NovaMint) else null,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(voice.language + if (voice.country.isBlank()) "" else " · " + voice.country, color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(voice.id, color = NovaMuted, style = MaterialTheme.typography.labelSmall)
+                        Text(if (voice.requiresNetwork) "May require internet" else "Device voice", color = NovaMuted, style = MaterialTheme.typography.labelSmall)
+                    }
+                    if (selected) Icon(Icons.Default.GraphicEq, contentDescription = "Selected", tint = NovaMint)
+                }
+            }
+        }
+        Button(onClick = onInstallMore, modifier = Modifier.fillMaxWidth()) { Text("Install more Android voices") }
+        Text("Kokoro, Kitten, Phonon and Supertonic require separate model-runtime integrations. They will only appear as installable packs after Nova supports and verifies their model format.", color = NovaMuted, style = MaterialTheme.typography.bodySmall)
+    }
+}
 @Composable
 private fun SettingsTestingPage(
     onAccessibility: () -> Unit, onOverlay: () -> Unit, onAppSettings: () -> Unit
