@@ -119,7 +119,12 @@ object VoicePackManager {
         } ?: voices.firstOrNull { it.locale.language == language }
         val voice = selectedVoice ?: fallback
         if (voice != null) {
-            return try { tts.voice = voice; true } catch (_: Exception) { false }
+            try {
+                tts.voice = voice
+                return true
+            } catch (_: Exception) {
+                // Fall through to the language default if a saved voice is no longer usable.
+            }
         }
         val locale = if (language == "ta") Locale("ta", "IN") else Locale("en", "IN")
         val result = tts.setLanguage(locale)
