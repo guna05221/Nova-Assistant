@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.*
 import android.os.*
+import android.provider.Settings
 import android.speech.*
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -18,8 +19,8 @@ class WakeWordService : Service() {
         @Volatile private var lastHandledPhrase: String = ""
         @Volatile private var lastHandledAt: Long = 0L
         @Volatile private var runningService: WakeWordService? = null
-        fun pauseForSpeech() { runningService?.pauseRecognitionForSpeech() }
-        fun resumeAfterSpeech() { runningService?.resumeRecognitionAfterSpeech() }
+        fun pauseForSpeech() { runningService?.let { NovaOverlayService.voiceState(it, "SPEAKING"); it.pauseRecognitionForSpeech() } }
+        fun resumeAfterSpeech() { runningService?.let { it.resumeRecognitionAfterSpeech() } }
     }
     @Volatile private var active = false
     @Volatile private var speechPaused = false
@@ -36,6 +37,8 @@ class WakeWordService : Service() {
         getSharedPreferences("nova_diagnostics", MODE_PRIVATE).edit()
             .putString("status", message).putBoolean("running", running).apply()
         getSystemService(NotificationManager::class.java).notify(notificationId, notification(message))
+        if (message.startsWith("Listening with")) NovaOverlayService.voiceState(this, "LISTENING")
+        if (message.contains("stopped", true)) NovaOverlayService.voiceState(this, "IDLE")
     }
     private fun notification(message: String) = NotificationCompat.Builder(this, channel)
         .setContentTitle("Nova voice assistant").setContentText(message)
@@ -70,6 +73,7 @@ class WakeWordService : Service() {
         }
         if (active) return START_NOT_STICKY
         active = true
+        if (Settings.canDrawOverlays(this)) NovaOverlayService.show(this)
         getSharedPreferences("nova_diagnostics", MODE_PRIVATE).edit()
             .putBoolean("running", true).putString("status", "Starting microphone…").apply()
 
@@ -210,6 +214,7 @@ class WakeWordService : Service() {
                     energy += sample * sample
                 }
                 val rms = kotlin.math.sqrt(energy / count)
+                NovaOverlayService.voiceState(this, "LISTENING", rms.toFloat().coerceIn(0f, 0.25f) / 0.25f)
                 val frameMs = count * 1000L / RATE
 
                 if (rms >= silenceThreshold) {
@@ -250,6 +255,7 @@ class WakeWordService : Service() {
                             val command = understood.transcript
                             updateTranscript(phrase, final = true)
                             report("Heard: $phrase")
+                            NovaOverlayService.voiceState(this, "THINKING")
                             val nowElapsed = SystemClock.elapsedRealtime()
                             val normalized = command.lowercase(java.util.Locale.ROOT)
                                 .replace(Regex("\\s+"), " ").trim()
