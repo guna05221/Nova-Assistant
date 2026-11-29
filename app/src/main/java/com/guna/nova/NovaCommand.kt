@@ -42,6 +42,7 @@ object NovaCommand {
         val original = raw.trim()
         val command = normalize(original)
         if (command.isBlank()) return
+        WakeWordService.publish(appContext, "Executing", original)
 
         val requestId = requestSequence.incrementAndGet()
 
@@ -292,7 +293,7 @@ object NovaCommand {
                 val status = if (runningIndex >= 0) "Step ${runningIndex + 1}/${progress.steps.size}: running"
                     else "Plan progress: $completed/${progress.steps.size} completed"
                 statusOnly(context, status)
-                NovaOverlayService.status(context, status)
+                WakeWordService.publish(context, "Executing", status)
             }
         )
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -732,6 +733,7 @@ object NovaCommand {
     private fun say(context: Context, message: String) {
         context.getSharedPreferences("nova_diagnostics", Context.MODE_PRIVATE).edit()
             .putString("status", message).putBoolean("running", true).apply()
+        WakeWordService.publish(context, "Responding", message)
         NovaSpeech.speak(context, message)
         // The main screen also displays status; speech output is handled by NovaSpeech.
     }
