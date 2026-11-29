@@ -19,7 +19,7 @@ class WakeWordService : Service() {
         @Volatile private var lastHandledPhrase: String = ""
         @Volatile private var lastHandledAt: Long = 0L
         @Volatile private var runningService: WakeWordService? = null
-        fun pauseForSpeech() { runningService?.let { NovaOverlayService.voiceState(it, "SPEAKING"); it.pauseRecognitionForSpeech() } }
+        fun pauseForSpeech() { runningService?.pauseRecognitionForSpeech() }
         fun resumeAfterSpeech() { runningService?.let { it.resumeRecognitionAfterSpeech() } }
     }
     @Volatile private var active = false
@@ -37,8 +37,6 @@ class WakeWordService : Service() {
         getSharedPreferences("nova_diagnostics", MODE_PRIVATE).edit()
             .putString("status", message).putBoolean("running", running).apply()
         getSystemService(NotificationManager::class.java).notify(notificationId, notification(message))
-        if (message.startsWith("Listening with")) NovaOverlayService.voiceState(this, "LISTENING")
-        if (message.contains("stopped", true)) NovaOverlayService.voiceState(this, "IDLE")
     }
     private fun notification(message: String) = NotificationCompat.Builder(this, channel)
         .setContentTitle("Nova voice assistant").setContentText(message)
@@ -68,13 +66,11 @@ class WakeWordService : Service() {
             try { recorder?.stop() } catch (_: Exception) {}
             getSharedPreferences("nova_diagnostics", MODE_PRIVATE).edit()
                 .putBoolean("running", false).putString("status", "Listening stopped.").apply()
-            NovaOverlayService.voiceState(this, "IDLE")
             stopSelf(startId)
             return START_NOT_STICKY
         }
         if (active) return START_NOT_STICKY
         active = true
-        if (Settings.canDrawOverlays(this)) NovaOverlayService.show(this)
         getSharedPreferences("nova_diagnostics", MODE_PRIVATE).edit()
             .putBoolean("running", true).putString("status", "Starting microphone…").apply()
 
@@ -215,7 +211,6 @@ class WakeWordService : Service() {
                     energy += sample * sample
                 }
                 val rms = kotlin.math.sqrt(energy / count)
-                NovaOverlayService.voiceState(this, "LISTENING", rms.toFloat().coerceIn(0f, 0.25f) / 0.25f)
                 val frameMs = count * 1000L / RATE
 
                 if (rms >= silenceThreshold) {
@@ -238,8 +233,7 @@ class WakeWordService : Service() {
                         }
                         if (partial.isNotBlank()) {
                             updateTranscript(partial)
-                            report("Live transcript updated")
-                        }
+                                    }
                     } catch (e: Exception) {
                         Log.w(TAG, "Interim transcription failed", e)
                     }
@@ -256,7 +250,6 @@ class WakeWordService : Service() {
                             val command = understood.transcript
                             updateTranscript(phrase, final = true)
                             report("Heard: $phrase")
-                            NovaOverlayService.voiceState(this, "THINKING")
                             val nowElapsed = SystemClock.elapsedRealtime()
                             val normalized = command.lowercase(java.util.Locale.ROOT)
                                 .replace(Regex("\\s+"), " ").trim()
@@ -267,7 +260,8 @@ class WakeWordService : Service() {
                                 NovaCommand.execute(this, command)
                             }
                         } else {
-                            updateTranscript("(No speech recognized)", final = true)
+                            updateTranscript("(I couldn’t recognize that. Please speak a little closer and try again.)", final = true)
+                            report("I couldn’t recognize your voice. Please try again.", true)
                         }
                     } catch (e: Exception) {
                         Log.e(TAG, "Final transcription failed", e)
@@ -319,7 +313,6 @@ class WakeWordService : Service() {
         ParakeetAsrManager.release()
         getSharedPreferences("nova_diagnostics", MODE_PRIVATE).edit()
             .putBoolean("running", false).putString("status", "Listening stopped.").apply()
-        NovaOverlayService.voiceState(this, "IDLE")
         stopForeground(STOP_FOREGROUND_REMOVE)
         getSystemService(NotificationManager::class.java).cancel(notificationId)
         super.onDestroy()
