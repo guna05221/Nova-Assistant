@@ -5,7 +5,9 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import com.k2fsa.sherpa.onnx.OfflineTts
-import com.k2fsa.sherpa.onnx.getOfflineTtsConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -87,18 +89,17 @@ object KokoroVoicePackManager {
     private suspend fun load(context: Context, dir: File) = mutex.withLock {
         if (tts != null && ttsDirectory == dir.absolutePath) return@withLock
         withContext(Dispatchers.Default) {
-            val config = getOfflineTtsConfig(
-                modelDir = dir.absolutePath,
-                modelName = "model.onnx",
-                acousticModelName = "",
-                vocoder = "",
-                voices = "voices.bin",
-                lexicon = "",
-                dataDir = File(dir, "espeak-ng-data").absolutePath,
-                dictDir = "",
-                ruleFsts = "",
-                ruleFars = "",
-                numThreads = 3
+            val config = OfflineTtsConfig(
+                model = OfflineTtsModelConfig(
+                    kokoro = OfflineTtsKokoroModelConfig(
+                        model = File(dir, "model.onnx").absolutePath,
+                        voices = File(dir, "voices.bin").absolutePath,
+                        tokens = File(dir, "tokens.txt").absolutePath,
+                        dataDir = File(dir, "espeak-ng-data").absolutePath
+                    ),
+                    numThreads = 3,
+                    provider = "cpu"
+                )
             )
             val created = OfflineTts(config = config)
             tts?.release()
