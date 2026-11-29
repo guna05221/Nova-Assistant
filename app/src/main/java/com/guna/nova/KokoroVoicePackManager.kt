@@ -4,7 +4,6 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
-import com.github.csukuangfj.piper.phonemize.piperPhonemizeInitialize
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.getOfflineTtsConfig
 import kotlinx.coroutines.CoroutineScope
@@ -55,7 +54,7 @@ object KokoroVoicePackManager {
     fun isInstalled(context: Context): Boolean {
         val dir = directory(context)
         return File(dir, "model.onnx").isFile &&
-            File(dir, "voices.bin").isFile && File(dir, "tokens.txt").isFile
+            File(dir, "voices.bin").isFile && File(dir, "tokens.txt").isFile && File(dir, "espeak-ng-data").isDirectory
     }
 
     fun download(context: Context) {
@@ -88,7 +87,6 @@ object KokoroVoicePackManager {
     private suspend fun load(context: Context, dir: File) = mutex.withLock {
         if (tts != null && ttsDirectory == dir.absolutePath) return@withLock
         withContext(Dispatchers.Default) {
-            piperPhonemizeInitialize(context)
             val config = getOfflineTtsConfig(
                 modelDir = dir.absolutePath,
                 modelName = "model.onnx",
@@ -96,7 +94,7 @@ object KokoroVoicePackManager {
                 vocoder = "",
                 voices = "voices.bin",
                 lexicon = "",
-                dataDir = "",
+                dataDir = File(dir, "espeak-ng-data").absolutePath,
                 dictDir = "",
                 ruleFsts = "",
                 ruleFars = "",
@@ -227,6 +225,7 @@ object KokoroVoicePackManager {
             val prepared = File(root, "$MODEL_DIR.ready")
             prepared.deleteRecursively()
             modelRoot.copyRecursively(prepared, overwrite = true)
+            if (!File(prepared, "espeak-ng-data").isDirectory) error("Missing Kokoro phonemizer data")
             target.deleteRecursively()
             if (!prepared.renameTo(target)) error("Could not install Kokoro voice pack")
         } finally {
