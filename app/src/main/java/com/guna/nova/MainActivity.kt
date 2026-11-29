@@ -143,12 +143,6 @@ class MainActivity : ComponentActivity() {
                                 )
                                 NovaTab.SETTINGS -> SettingsTestingPage(
                                     onAccessibility = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                                    onOverlay = {
-                                        if (!Settings.canDrawOverlays(this@MainActivity)) {
-                                            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                android.net.Uri.parse("package:$packageName")))
-                                        } else NovaOverlayService.show(this@MainActivity)
-                                    },
                                     onAppSettings = {
                                         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                                             data = android.net.Uri.parse("package:$packageName")
@@ -276,10 +270,10 @@ private fun VoiceTestingPage(
                     })
                 }
                 Text("Engine: $asrEngine", color = NovaMuted, style = MaterialTheme.typography.labelSmall)
-                Text("LIVE TRANSCRIPT", color = NovaMint, fontWeight = FontWeight.Bold)
+                Text("WHAT NOVA HEARS", color = NovaMint, fontWeight = FontWeight.Bold)
                 Text(liveTranscript.ifBlank { "Your live speech will appear here." }, color = Color.White)
                 Divider(color = Color(0xFF34405C))
-                Text("FINAL TRANSCRIPT", color = NovaMint, fontWeight = FontWeight.Bold)
+                Text("LAST RECOGNIZED COMMAND", color = NovaMint, fontWeight = FontWeight.Bold)
                 Text(finalTranscript.ifBlank { "Your completed sentence will appear here." }, color = Color.White)
             }
         }
@@ -388,7 +382,7 @@ private fun VoicePacksPage(
 }
 @Composable
 private fun SettingsTestingPage(
-    onAccessibility: () -> Unit, onOverlay: () -> Unit, onAppSettings: () -> Unit
+    onAccessibility: () -> Unit, onAppSettings: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -397,11 +391,6 @@ private fun SettingsTestingPage(
             Icon(Icons.Default.AccessibilityNew, null)
             Spacer(Modifier.width(8.dp))
             Text("Accessibility settings")
-        }
-        OutlinedButton(onClick = onOverlay, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Default.GraphicEq, null)
-            Spacer(Modifier.width(8.dp))
-            Text("Floating Nova permission / show")
         }
         OutlinedButton(onClick = onAppSettings, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Settings, null)
