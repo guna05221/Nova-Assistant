@@ -29,6 +29,7 @@ object NovaSpeech {
         val text = message.trim()
         if (text.isBlank()) return
 
+        WakeWordService.publish(context, "Responding", text)
         if (KokoroVoicePackManager.state.value.ready) {
             WakeWordService.pauseForSpeech()
             localVoiceScope.launch {
