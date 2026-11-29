@@ -68,6 +68,7 @@ class WakeWordService : Service() {
             try { recorder?.stop() } catch (_: Exception) {}
             getSharedPreferences("nova_diagnostics", MODE_PRIVATE).edit()
                 .putBoolean("running", false).putString("status", "Listening stopped.").apply()
+            NovaOverlayService.voiceState(this, "IDLE")
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -318,6 +319,7 @@ class WakeWordService : Service() {
         ParakeetAsrManager.release()
         getSharedPreferences("nova_diagnostics", MODE_PRIVATE).edit()
             .putBoolean("running", false).putString("status", "Listening stopped.").apply()
+        NovaOverlayService.voiceState(this, "IDLE")
         stopForeground(STOP_FOREGROUND_REMOVE)
         getSystemService(NotificationManager::class.java).cancel(notificationId)
         super.onDestroy()
