@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
                 LocalAiManager.loadIfPresent(this@MainActivity)
                 ParakeetAsrManager.loadIfInstalled(this@MainActivity)
                 VoicePackManager.refresh(this@MainActivity)
+                KokoroVoicePackManager.loadIfInstalled(this@MainActivity)
                 while (true) {
                     val prefs = getSharedPreferences("nova_diagnostics", MODE_PRIVATE)
                     status = prefs.getString("status", "Ready when you are") ?: "Ready when you are"
@@ -135,8 +136,10 @@ class MainActivity : ComponentActivity() {
                                 NovaTab.AI -> AiTestingPage(localAi = localAi)
                                 NovaTab.VOICES -> VoicePacksPage(
                                     state = VoicePackManager.state.collectAsState().value,
+                                    kokoroState = KokoroVoicePackManager.state.collectAsState().value,
                                     onSelect = { VoicePackManager.select(this@MainActivity, it) },
-                                    onInstallMore = { VoicePackManager.openSystemVoiceInstaller(this@MainActivity) }
+                                    onInstallMore = { VoicePackManager.openSystemVoiceInstaller(this@MainActivity) },
+                                    onDownloadKokoro = { KokoroVoicePackManager.download(this@MainActivity) }
                                 )
                                 NovaTab.SETTINGS -> SettingsTestingPage(
                                     onAccessibility = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
@@ -320,8 +323,10 @@ private fun AiTestingPage(localAi: LocalAiManager.UiState) {
 @Composable
 private fun VoicePacksPage(
     state: VoicePackManager.UiState,
+    kokoroState: KokoroVoicePackManager.State,
     onSelect: (String) -> Unit,
-    onInstallMore: () -> Unit
+    onInstallMore: () -> Unit,
+    onDownloadKokoro: () -> Unit
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -329,6 +334,34 @@ private fun VoicePacksPage(
     ) {
         Text("VOICE PACKS", color = NovaMint, fontWeight = FontWeight.Bold)
         Text("Choose how Nova speaks. Available voices come from your Android text-to-speech provider.", color = NovaMuted, style = MaterialTheme.typography.bodyMedium)
+        Card(
+            colors = CardDefaults.cardColors(containerColor = NovaPanel),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("NOVA OFFLINE VOICE PACK", color = NovaMint, fontWeight = FontWeight.Bold)
+                Text("Kokoro English v0.19 · Sherpa-ONNX", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Download once and use locally without internet. Multiple English speaker styles are included.", color = NovaMuted)
+                Text(kokoroState.status, color = NovaMint, style = MaterialTheme.typography.bodySmall)
+                if (kokoroState.downloading || kokoroState.progress > 0f) {
+                    LinearProgressIndicator(progress = kokoroState.progress, modifier = Modifier.fillMaxWidth())
+                }
+                Button(
+                    onClick = onDownloadKokoro,
+                    enabled = !kokoroState.downloading && !kokoroState.ready,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(when {
+                        kokoroState.ready -> "Kokoro voice pack ready"
+                        kokoroState.downloading -> "Downloading voice pack…"
+                        KokoroVoicePackManager.isInstalled(androidx.compose.ui.platform.LocalContext.current) -> "Load voice pack"
+                        else -> "Download Kokoro voice pack"
+                    })
+                }
+                Text("Voice model files are stored separately from the APK in Nova's private storage.", color = NovaMuted, style = MaterialTheme.typography.labelSmall)
+            }
+        }
         Text(state.status, color = NovaMint, style = MaterialTheme.typography.bodySmall)
         state.voices.forEach { voice ->
             val selected = voice.id == state.selectedId
