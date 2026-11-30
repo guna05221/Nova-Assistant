@@ -135,6 +135,7 @@ object KokoroVoicePackManager {
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
             try {
+                track.setVolume(1.0f)
                 track.play()
                 var offset = 0
                 while (offset < audio.samples.size) {
