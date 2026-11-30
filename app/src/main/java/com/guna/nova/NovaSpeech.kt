@@ -1,6 +1,8 @@
 package com.guna.nova
 
 import android.content.Context
+import android.media.AudioManager
+import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import kotlinx.coroutines.CoroutineScope
@@ -111,7 +113,12 @@ object NovaSpeech {
         VoicePackManager.applySelectedVoice(context, tts, text)
         val id = "nova-response-${utteranceSequence.incrementAndGet()}"
         activeUtteranceId = id
-        val result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
+        tts.setSpeechRate(1.0f)
+        val speechParams = Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
+            putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC)
+        }
+        val result = tts.speak(text, TextToSpeech.QUEUE_FLUSH, speechParams, id)
         if (result == TextToSpeech.ERROR) {
             WakeWordService.publish(context, "Error", "Android could not start speech output")
             activeUtteranceId = null
