@@ -283,6 +283,7 @@ private fun VoiceTestingPage(
 @Composable
 private fun AiTestingPage(localAi: LocalAiManager.UiState) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val modelInstalled = LocalAiManager.isDownloaded(context)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Card(colors = CardDefaults.cardColors(containerColor = NovaPanel),
@@ -291,21 +292,29 @@ private fun AiTestingPage(localAi: LocalAiManager.UiState) {
                 Text("LOCAL AI BRAIN", color = NovaMint, fontWeight = FontWeight.Bold)
                 Text("Qwen3.5 4B · Q4_K_M", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text("About 3.03 GB download. Runs locally on this phone.", color = NovaMuted)
-                Text(localAi.status, color = NovaMint, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    when {
+                        localAi.downloading -> localAi.status
+                        localAi.ready -> "Loaded in memory · ready for conversation"
+                        modelInstalled -> "Downloaded and saved. Nova loads it automatically when you ask an AI question."
+                        else -> localAi.status
+                    },
+                    color = NovaMint, style = MaterialTheme.typography.bodySmall
+                )
                 if (localAi.downloading || localAi.progress > 0f) {
                     LinearProgressIndicator(progress = localAi.progress, modifier = Modifier.fillMaxWidth())
                 }
-                Button(onClick = { LocalAiManager.downloadAndLoad(context) },
-                    enabled = !localAi.downloading && !localAi.ready, modifier = Modifier.fillMaxWidth()) {
-                    Text(when {
-                        localAi.ready -> "Local AI ready"
-                        localAi.downloading -> "Downloading / loading…"
-                        LocalAiManager.isDownloaded(context) -> "Load local AI"
-                        else -> "Download & activate local AI"
-                    })
+                if (!modelInstalled) {
+                    Button(onClick = { LocalAiManager.downloadAndLoad(context) },
+                        enabled = !localAi.downloading, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (localAi.downloading) "Downloading / loading…" else "Download local AI model")
+                    }
                 }
-                Text("Keep at least 4 GB free. On 8 GB RAM, close other heavy apps before loading.",
-                    color = NovaMuted, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (modelInstalled) "No manual loading needed. The model file stays on your phone; it is loaded into RAM automatically when Nova needs it."
+                    else "Keep at least 4 GB free. On 8 GB RAM, close other heavy apps before downloading.",
+                    color = NovaMuted, style = MaterialTheme.typography.bodySmall
+                )
             }
         }
         AIProviderSettingsCard()
